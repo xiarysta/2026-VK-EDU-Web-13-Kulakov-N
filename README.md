@@ -1,82 +1,85 @@
 # Why&What
 
 **Кулаков Никита Сергеевич, Web-13**  
-Учебный сайт вопросов и ответов на Django, ДЗ2.
+Учебный сайт вопросов и ответов на Django и PostgreSQL.
 
-[VK education](https://education.vk.company/profile/nik.kulakov/)
+[VK education](https://education.vk.company/profile/nik.kulakov/) · [Условия ДЗ4](https://github.com/Highoc/web-tasks/blob/master/homeworks/markdown/task-4.md)
 
-Страницы работают на данных-заглушках. Авторизация и сохранение форм пока не реализованы.
+## Что работает
 
-## Что сделано
+- Регистрация, вход с безопасным `next`, выход и редактирование профиля.
+- Добавление вопросов с тегами и ответов; пагинация и переход к новому ответу.
+- Лайки и дизлайки через AJAX. Выбранная оценка блокируется, противоположной можно сменить голос.
+- Выбор правильного ответа только автором вопроса.
+- Необязательные аватары PNG/JPEG до 5 МБ, уникальные имена файлов и заглушка при отсутствии.
+- Проверка данных в формах, сообщения об ошибках, CSRF и ограничения для гостей.
+- nginx перед Django: самостоятельно раздаёт стили и аватары.
 
-- [base.html](web-edu/templates/base.html) — общий каркас страницы.
-- [index.html](web-edu/questions/templates/questions/index.html) — список новых вопросов.
-- [hot.html](web-edu/questions/templates/questions/hot.html) — список лучших вопросов.
-- [tag.html](web-edu/questions/templates/questions/tag.html) — вопросы по тегу.
-- [question_detail.html](web-edu/questions/templates/questions/question_detail.html) — вопрос, ответы и форма ответа.
-- [ask.html](web-edu/questions/templates/questions/ask.html) — форма добавления вопроса.
-- [profile.html](web-edu/users/templates/users/profile.html) — настройки профиля и выбор аватара.
-- [login.html](web-edu/users/templates/users/login.html) — форма входа.
-- [signup.html](web-edu/users/templates/users/signup.html) — форма регистрации с выбором аватара.
+Авторизация находится в приложении `users`, а не в `core`, указанном в п. 4.2 ДЗ. После выхода с публичной страницы её адрес сохраняется; из закрытого профиля выполняется переход на главную.
 
-## Настройка окружения
+## Первый запуск
 
-Перед любым способом запуска скопировать `.env.example` в `.env` в корне репозитория:
+Нужен запущенный Docker. Все команды выполняются из корня проекта, рядом с `docker-compose.yaml`.
 
-```bash
-cp .env.example .env
-```
+1. Скопируйте пример настроек:
 
-В Windows PowerShell: `Copy-Item .env.example .env`.
+   ```bash
+   cp .env.example .env.docker
+   ```
 
-В `.env` заменить заглушку `SECRET_KEY` на собственную случайную строку и оставить `DEBUG=True` для учебного запуска. Ключ можно сгенерировать командой:
+2. В `.env.docker` замените `SECRET_KEY` и `POSTGRES_PASSWORD` своими значениями. Остальные настройки уже подходят для Docker: `DB_HOST=db`, `DB_PORT=5432`. Файл с секретами исключён из Git.
 
-```bash
-python3 -c "import secrets; print(secrets.token_hex(32))"
-```
+3. Запустите контейнеры, примените миграции и создайте администратора:
 
-В Windows вместо `python3` использовать `py -3.14`. Файл `.env` не добавлять в Git.
+   ```bash
+   docker compose up -d --build
+   docker compose exec web python manage.py migrate
+   docker compose exec web python manage.py createsuperuser
+   ```
 
-## Локальный запуск
+Откройте [сайт](http://localhost:8000/) или [админку](http://localhost:8000/admin/). Для обычного пользователя используйте регистрацию на сайте.
 
-Нужен Python 3.14. Команды выполнять из корня репозитория.
+Следующий запуск: `docker compose up -d`. Остановка: `docker compose down`. База и аватары сохраняются в Docker volumes. Изменение пароля в `.env.docker` не меняет пароль уже созданной базы.
 
-Создать и активировать виртуальное окружение (Linux / macOS / WSL):
+## Тестовые данные
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
-
-Для Windows PowerShell:
-
-```powershell
-py -3.14 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
-
-Установить зависимости и запустить проект:
+После миграций можно наполнить базу:
 
 ```bash
-python -m pip install -r requirements.txt
-cd web-edu
-python manage.py runserver
+docker compose exec web python manage.py fill_db 10
 ```
 
-## Запуск через Docker Compose
+Параметр `ratio` должен быть не меньше 2. Команда добавляет `ratio` пользователей и тегов, `ratio × 10` вопросов, `ratio × 100` ответов и `ratio × 200` голосов. Повторный запуск добавляет новые записи.
 
-Нужны установленный и запущенный Docker и Docker Compose. Из корня репозитория:
+Для объёма из ДЗ3 используйте `fill_db 10000`: это длительное создание 10 тысяч пользователей, 100 тысяч вопросов и миллиона ответов. Тестовые пользователи не могут входить на сайт; используйте свой аккаунт или администратора.
+
+## nginx и статика
+
+Конфигурация: [nginx/default.conf](nginx/default.conf). Внешний порт `8000` принадлежит nginx, Django доступен ему внутри Docker как `web:8000`. Общие volumes `static` и `media` позволяют nginx читать стили и аватары. Статика собирается автоматически при запуске `web`.
+
+После изменения CSS выполните:
 
 ```bash
-docker compose up --build
+docker compose exec web python manage.py collectstatic --noinput
 ```
 
-Остановить контейнеры: Ctrl+C, затем `docker compose down`.
+После изменения конфигурации nginx проверьте её и перезагрузите:
 
-## Проверка
+```bash
+docker compose exec nginx nginx -t
+docker compose exec nginx nginx -s reload
+```
 
-После запуска открыть [http://localhost:8000/](http://localhost:8000/).
+После изменения `.env.docker` выполните `docker compose up -d`, затем перезагрузите nginx командой выше. Логи: `docker compose logs -f web nginx`.
 
-Доступны страницы: `/`, `/hot/`, `/tag/CSS/`, `/question/1/`, `/ask/`, `/login/`, `/signup/`, `/profile/`.
+## Проверка ДЗ4
 
-Для проверки пагинации: `/?page=2` и `/question/1/?page=2`.
+Проверьте регистрацию, вход и выход, профиль, загрузку аватара, создание вопроса и не менее пяти ответов. Новый ответ должен открыться на своей странице. Под двумя аккаунтами проверьте оценки и выбор правильного ответа; гостю недоступные кнопки показываются отключёнными с подсказками.
+
+AJAX отправляется на `/question/<id>/` с параметром `action`: `vote_question`, `vote_answer` или `correct_answer`. Скрипт находится в [actions.html](web-edu/questions/templates/questions/includes/actions.html), сервер возвращает JSON, ошибки показываются через `alert`.
+
+Запуск тестов на отдельной PostgreSQL-базе:
+
+```bash
+docker compose exec -e DEBUG=False web python manage.py test users questions
+```
