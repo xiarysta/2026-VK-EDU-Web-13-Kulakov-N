@@ -1,7 +1,7 @@
 from django.db import models
 from django.conf import settings
 from django.db.models.constraints import UniqueConstraint, CheckConstraint
-from .managers import QuestionManager, AnswerManager
+from .managers import QuestionManager, AnswerManager, TagManager
 from django.urls import reverse
 
 class Question(models.Model):
@@ -133,6 +133,7 @@ class QuestionVote(models.Model):
         return f"Вопрос #{self.question_id}: {self.value:+d}, пользователь #{self.user_id}"
 
 class Tag(models.Model):
+    objects = TagManager()
     name = models.CharField(max_length=35, unique=True, verbose_name="Название тега")
 
     class Meta:

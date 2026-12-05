@@ -1,6 +1,7 @@
 from django import forms
 from django.db import transaction
 from .models import Question, Tag, Answer, QuestionVote, AnswerVote
+import re
 
 class QuestionForm(forms.ModelForm):
     content = forms.CharField(max_length=10000)
@@ -14,7 +15,7 @@ class QuestionForm(forms.ModelForm):
         value = self.cleaned_data["tags"]
         names = []
 
-        for part in value.split(","):
+        for part in re.split(r"[\s,]+", value):
             name = part.strip()
 
             if not name:

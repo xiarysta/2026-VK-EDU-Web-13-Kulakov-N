@@ -1,6 +1,8 @@
 from django.db import models
 from django.db.models import Count, OuterRef, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
+from dateutil.relativedelta import relativedelta
+from django.utils import timezone
 
 class QuestionManager(models.Manager):
 
@@ -57,3 +59,11 @@ class AnswerManager(models.Manager):
             votes = AnswerVote.objects.filter(user=user, answer_id=OuterRef("pk")).values("value")[:1]
             return answers.annotate(user_vote=Coalesce(Subquery(votes), 0))
         return answers.annotate(user_vote=Value(0))
+
+class TagManager(models.Manager):
+
+    def popular(self):
+        since = timezone.now() - relativedelta(months=3)
+
+        return self.get_queryset().filter(questions__created_at__gte=since).annotate(questions_count=Count("questions")) \
+            .order_by("-questions_count", "name")[:10]

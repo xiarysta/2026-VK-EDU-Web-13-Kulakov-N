@@ -78,6 +78,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'questions.context_processors.sidebar'
             ],
         },
     },
@@ -154,3 +155,35 @@ MAILERS = {
 
 LOGIN_URL = 'users:login'
 CSRF_FAILURE_VIEW = 'questions.views.csrf_failure'
+
+REDIS_HOST = os.environ['REDIS_HOST']
+REDIS_PORT = os.environ['REDIS_PORT']
+REDIS_CACHE_DB = os.environ['REDIS_CACHE_DB']
+REDIS_BROKER_DB = os.environ['REDIS_BROKER_DB']
+REDIS_BEAT_DB = os.environ['REDIS_BEAT_DB']
+
+CACHES = {
+    "default": {
+        "BACKEND": "django_redis.cache.RedisCache",
+        "LOCATION": f"redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_CACHE_DB}",          # Кэш
+        "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient"},
+        "TIMEOUT": 60 * 10,
+    }
+}
+
+CELERY_BEAT_SCHEDULE = {
+    "refresh-popular-tags": {
+        "task": "questions.tasks.calculate_popular_tags",
+        "schedule": 60 * 5,
+    },
+    "refresh-best-members": {
+        "task": "users.tasks.calculate_best_members",
+        "schedule": 60 * 5,
+    },
+}
+
+CELERY_BROKER_URL = f"redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_BROKER_DB}"          # Очередь задач
+CELERY_RESULT_BACKEND = f"redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_BEAT_DB}"        # результаты запусков
+
+CELERY_BEAT_SCHEDULER = "redbeat.RedBeatScheduler"
+CELERY_REDBEAT_REDIS_URL = f"redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_BEAT_DB}"     # Расписание периодических задач

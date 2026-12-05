@@ -132,32 +132,21 @@ input[type="search"]:focus {
   flex-shrink: 0;
 }
 
-.sidebar-popular-tags {
+.sidebar-popular-tags,
+.sidebar-best-members {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
 }
 
-.sidebar-popular-tags a {
+.sidebar-popular-tags a,
+.sidebar-best-members span {
   color: #cbb7e8;
   text-decoration: none;
 }
 
-.sidebar-popular-tags a:hover {
-  color: #ff8a3d;
-}
-
-.sidebar-best-members {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.sidebar-best-members a {
-  color: #cbb7e8;
-}
-
-.sidebar-best-members a:hover {
+.sidebar-popular-tags a:hover,
+.sidebar-best-members span:hover {
   color: #ff8a3d;
 }
 

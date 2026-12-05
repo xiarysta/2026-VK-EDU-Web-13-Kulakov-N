@@ -37,6 +37,33 @@ services:
       - static:/app/static:ro
       - media:/app/media:ro
 
+  redis:
+    image: redis:7-alpine
+
+  celery:
+    build: .
+    command: celery -A app.celery:app worker --loglevel=info
+    env_file:
+      - .env.docker
+    volumes:
+      - ./web-edu:/app
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  celerybeat:
+    build: .
+    command: celery -A app.celery:app beat --loglevel=info
+    env_file:
+      - .env.docker
+    volumes:
+      - ./web-edu:/app
+    depends_on:
+      redis:
+        condition: service_started
+
 volumes:
   static:
   media:
