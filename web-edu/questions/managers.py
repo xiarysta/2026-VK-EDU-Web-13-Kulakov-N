@@ -53,7 +53,7 @@ class AnswerManager(models.Manager):
         from .models import AnswerVote
 
         answers = self.with_rating().select_related("user__userprofile") \
-            .filter(question_id=question_id).order_by("created_at", "id")
+            .filter(question_id=question_id).order_by("-created_at", "-id")
 
         if user and user.is_authenticated:
             votes = AnswerVote.objects.filter(user=user, answer_id=OuterRef("pk")).values("value")[:1]

@@ -148,10 +148,18 @@ MEDIA_ROOT = BASE_DIR / 'media'
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
 MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+    "default": {
+        "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+        "OPTIONS": {
+            "host": os.environ["EMAIL_HOST"],
+            "port": int(os.environ["EMAIL_PORT"]),
+            "use_tls": os.getenv("EMAIL_USE_TLS", "False").lower() == "true",
+            "timeout": 10,
+        },
     },
 }
+
+DEFAULT_FROM_EMAIL = os.environ["DEFAULT_FROM_EMAIL"]
 
 LOGIN_URL = 'users:login'
 CSRF_FAILURE_VIEW = 'questions.views.csrf_failure'
@@ -171,6 +179,8 @@ CACHES = {
     }
 }
 
+DEFAULT_FROM_EMAIL = os.environ["DEFAULT_FROM_EMAIL"]
+
 CELERY_BEAT_SCHEDULE = {
     "refresh-popular-tags": {
         "task": "questions.tasks.calculate_popular_tags",
@@ -187,3 +197,11 @@ CELERY_RESULT_BACKEND = f"redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_BEAT_DB}"    
 
 CELERY_BEAT_SCHEDULER = "redbeat.RedBeatScheduler"
 CELERY_REDBEAT_REDIS_URL = f"redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_BEAT_DB}"     # Расписание периодических задач
+
+CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY = os.environ["CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY"]     # секретный ключ для JWT. Подписываем токены для пользователей(Django), проверяет - Centrifugo
+
+CENTRIFUGO_HTTP_API_KEY = os.environ["CENTRIFUGO_HTTP_API_KEY"]     # ключ для отправки сообщений с бэка
+
+CENTRIFUGO_API_URL = os.environ["CENTRIFUGO_API_URL"] # по этому адресу Celery отправляет HTTP-запросы, чтобы опубликовать новое сообщение в нужный канал (в Centrifugo)
+
+CENTRIFUGO_WS_URL = os.environ["CENTRIFUGO_WS_URL"]  # этот адрес передается на Frontend, чтобы пользователь установил соединение с WebSocket

@@ -63,6 +63,25 @@ services:
     depends_on:
       redis:
         condition: service_started
+  maildev:
+    image: maildev/maildev
+    ports:
+      - "127.0.0.1:1080:1080"
+
+  centrifugo:
+    container_name: centrifugo
+    image: centrifugo/centrifugo:v6
+    env_file:
+      - .env.docker
+    volumes:
+      - ./centrifugo/config.json:/centrifugo/config.json
+    command: centrifugo -c config.json
+    ports:
+      - 8001:8000
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
 
 volumes:
   static:

@@ -9,13 +9,7 @@
   {% include "questions/includes/question_card.html" with question=question is_detail=True %}
 
   <h2>Ответы</h2>
-  {% for answer in answers %}
-    {% include "questions/includes/answer_card.html" with answer=answer %}
-  {% empty %}
-    <p>Ответов пока нет.</p>
-  {% endfor %}
-
-  {% include "questions/includes/pagination.html" with page_obj=page_obj %}
+  {% include "questions/includes/answers_section.html" %}
 
   {% if user.is_authenticated %}
 
@@ -49,5 +43,10 @@
           </a>
       </p>
   {% endif %}
+
+  {{ realtime|json_script:"realtime-config" }}
+
+    <script src="{% static 'questions/js/vendor/centrifuge.js' %}"></script>
+    <script src="{% static 'questions/js/question-realtime.js' %}"></script>
 
 {% endblock content %}

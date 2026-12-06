@@ -85,7 +85,7 @@ class AnswerSubmissionTests(TestCase):
                 ])
                 response = self.client.post(self.url + "?page=1", {"content": "Новый ответ"})
                 answer = Answer.objects.latest("pk")
-                expected_page = existing_count // 4 + 1
+                expected_page = 1
                 self.assertRedirects(
                     response, f"{self.url}?page={expected_page}#answer-{answer.pk}"
                 )

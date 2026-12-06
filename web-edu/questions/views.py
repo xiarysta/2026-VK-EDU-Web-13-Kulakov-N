@@ -8,6 +8,8 @@ from django.contrib.auth.views import redirect_to_login
 from .forms import QuestionForm, AnswerForm, QuestionVoteForm, AnswerVoteForm, CorrectAnswerForm
 from .models import Question, Tag, Answer
 from django.contrib.auth.decorators import login_required
+from .tasks import notify_question_author, publish_new_answer
+from .realtime import make_connection_token
 
 def index(request):
 
@@ -50,6 +52,13 @@ def question_detail(request, question_id):
 
     page = paginate(Answer.objects.for_question(question_id, user=request.user), request, per_page=4)
 
+    if request.method == "GET" and request.GET.get("partial") == "answers":
+        return render(request, "questions/includes/answers_section.html", {
+            "question": question,
+            "answers": page.object_list,
+            "page_obj": page,
+        })
+
     if request.method == 'POST':
         if not request.user.is_authenticated:
             return redirect_to_login(request.get_full_path(), settings.LOGIN_URL)
@@ -58,9 +67,12 @@ def question_detail(request, question_id):
         if form.is_valid():
             answer = form.save(user=request.user, question=question)
 
+            notify_question_author.delay_on_commit(answer.pk)
+            publish_new_answer.delay_on_commit(answer.pk)
+
             position = Answer.objects.filter(question=question).filter(
-                Q(created_at__lt=answer.created_at)
-                | Q(created_at=answer.created_at, pk__lte=answer.pk)
+                Q(created_at__gt=answer.created_at)
+                | Q(created_at=answer.created_at, pk__gte=answer.pk)
             ).count()
             answer_page = (position - 1) // page.paginator.per_page + 1
             return HttpResponseRedirect(
@@ -69,11 +81,21 @@ def question_detail(request, question_id):
     else:
         form = AnswerForm()
 
+    realtime = {
+        "url": settings.CENTRIFUGO_WS_URL,
+        "token": make_connection_token(request.user),
+        "channel": f"questions:{question.pk}",
+        "question_id": question.pk,
+        "page": page.number,
+        "answers_url": f"{question.get_absolute_url()}?page=1&partial=answers",
+    }
+
     return render(request, "questions/question_detail.html", context= {
         "question": question,
         "answers": page.object_list,
         "page_obj": page,
         "form": form,
+        "realtime": realtime,
     })
 
 @login_required
