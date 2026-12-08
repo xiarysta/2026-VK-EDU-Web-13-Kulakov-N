@@ -1,9 +1,9 @@
-# Why&What — ДЗ5
+# Why&What
 
 **Кулаков Никита Сергеевич, Web-13**  
 Учебный сайт вопросов и ответов на Django и PostgreSQL.
 
-[Условия ДЗ5](https://github.com/Highoc/web-tasks/blob/master/homeworks/markdown/task-5.md)
+[VK education](https://education.vk.company/profile/nik.kulakov/) · [Условия ДЗ5](https://github.com/Highoc/web-tasks/blob/master/homeworks/markdown/task-5.md)
 
 ## Что сделано
 
