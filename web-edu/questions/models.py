@@ -3,6 +3,8 @@ from django.conf import settings
 from django.db.models.constraints import UniqueConstraint, CheckConstraint
 from .managers import QuestionManager, AnswerManager, TagManager
 from django.urls import reverse
+from django.contrib.postgres.indexes import GinIndex
+from django.contrib.postgres.search import SearchVector
 
 class Question(models.Model):
     objects = QuestionManager()
@@ -27,6 +29,13 @@ class Question(models.Model):
     class Meta:
         verbose_name = "Вопрос"
         verbose_name_plural = "Вопросы"
+
+        # т.е. SearchVector - разбивает текст на лексемы, GinIndex - строится обратный индекс (структура поиска)
+        # каждый элемент в GinIndex указывает на внутренний физ адрес строки на жестком диске
+        
+        indexes = [
+            GinIndex(SearchVector("title", "content", config="russian"), name="question_search_gin")
+        ]
 
     def __str__(self):
         return f"Вопрос #{self.id}: {self.title}"

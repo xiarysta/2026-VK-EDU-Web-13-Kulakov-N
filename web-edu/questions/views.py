@@ -1,3 +1,5 @@
+import re
+
 from django.shortcuts import render
 from django.http import HttpResponseRedirect, JsonResponse
 from .utils import paginate
@@ -8,8 +10,10 @@ from django.contrib.auth.views import redirect_to_login
 from .forms import QuestionForm, AnswerForm, QuestionVoteForm, AnswerVoteForm, CorrectAnswerForm
 from .models import Question, Tag, Answer
 from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_GET
 from .tasks import notify_question_author, publish_new_answer
 from .realtime import make_connection_token
+from django.contrib.postgres.search import SearchQuery, SearchVector
 
 def index(request):
 
@@ -147,3 +151,37 @@ def csrf_failure(request, reason=""):
 
     from django.views.csrf import csrf_failure as default_csrf_failure
     return default_csrf_failure(request, reason=reason)
+
+@require_GET
+def search_questions(request):
+    text = request.GET.get("q", "").strip()
+
+    if len(text) <= 2:
+        return JsonResponse(
+            {
+                "results": [],
+            }
+        )
+
+    # Берём только слова и числа: пользовательские операторы не попадут в raw-запрос.
+    words = re.findall(r"[^\W_]+", text)
+    if not words:
+        return JsonResponse({"results": []})
+
+    vector = SearchVector("title", "content", config="russian")
+    # :* ищет начало лексемы; & сохраняет требование совпадения всех слов.
+    prefix_query = " & ".join(f"'{word}':*" for word in words)
+    query = SearchQuery(prefix_query, config="russian", search_type="raw")
+
+    questions = Question.objects.annotate(search=vector).filter(search=query).order_by("-created_at", "-id").only("id", "title")[:5]
+
+    results = [
+        {
+            "id": question.pk,
+            "title": question.title,
+            "url": question.get_absolute_url(),
+        }
+        for question in questions
+    ]
+
+    return JsonResponse({"results": results})

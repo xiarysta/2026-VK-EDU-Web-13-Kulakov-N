@@ -20,7 +20,24 @@
       </a>
 
       <div class="header-search">
-        <input type="search" placeholder="Поиск вопросов">
+        <div class="header-search-field">
+          <input
+            id="search-input"
+            type="search"
+            placeholder="Поиск вопросов"
+            aria-label="Поиск вопросов"
+            aria-controls="search-results"
+            autocomplete="off"
+            data-search-url="{% url 'questions:search_questions' %}"
+          >
+          <ul id="search-results" class="search-results" hidden></ul>
+          <span id="search-status" class="visually-hidden" role="status"></span>
+        </div>
+
+        <button id="search-button" class="header-search-btn" type="button">
+          Найти
+        </button>
+        
         {% if user.is_authenticated %}
           <a class="header-ask-btn" href="{% url 'questions:ask' %}"> Спросить! </a>
         {% else %}
@@ -102,6 +119,7 @@
     {% if user.is_authenticated %}
       {% include "questions/includes/actions.html" %}
     {% endif %}
+    <script src="{% static 'questions/js/search.js' %}"></script>
   </body>
 
 
