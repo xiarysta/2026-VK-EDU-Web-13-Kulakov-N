@@ -1,82 +1,64 @@
 # Why&What
 
 **Кулаков Никита Сергеевич, Web-13**  
-Учебный сайт вопросов и ответов на Django, ДЗ2.
+Учебный сайт вопросов и ответов на Django и PostgreSQL.
 
-[VK education](https://education.vk.company/profile/nik.kulakov/)
-
-Страницы работают на данных-заглушках. Авторизация и сохранение форм пока не реализованы.
+[VK education](https://education.vk.company/profile/nik.kulakov/) · [Условия ДЗ5](https://github.com/Highoc/web-tasks/blob/master/homeworks/markdown/task-5.md)
 
 ## Что сделано
 
-- [base.html](web-edu/templates/base.html) — общий каркас страницы.
-- [index.html](web-edu/questions/templates/questions/index.html) — список новых вопросов.
-- [hot.html](web-edu/questions/templates/questions/hot.html) — список лучших вопросов.
-- [tag.html](web-edu/questions/templates/questions/tag.html) — вопросы по тегу.
-- [question_detail.html](web-edu/questions/templates/questions/question_detail.html) — вопрос, ответы и форма ответа.
-- [ask.html](web-edu/questions/templates/questions/ask.html) — форма добавления вопроса.
-- [profile.html](web-edu/users/templates/users/profile.html) — настройки профиля и выбор аватара.
-- [login.html](web-edu/users/templates/users/login.html) — форма входа.
-- [signup.html](web-edu/users/templates/users/signup.html) — форма регистрации с выбором аватара.
+- **Redis + Celery + Beat:** Redis используется для кэша Django, очереди задач и расписания RedBeat. Для них выделены разные Redis DB.
+- **Кэширование:** популярные теги за 3 месяца и рейтинг участников по вопросам и ответам за неделю пересчитываются каждые 5 минут. Кэш хранится 10 минут; при его отсутствии данные берутся из БД и сохраняются в Redis.
+- **Centrifugo:** новые ответы доставляются через WebSocket. На первой странице обновляются список и пагинация, на остальных показывается уведомление. Публикация выполняется задачей Celery.
+- **Email:** при новом ответе отдельная задача Celery отправляет письмо автору вопроса. Для локальной почты используется Maildev.
+- **Поиск:** PostgreSQL ищет по заголовку и тексту через SearchVector и GIN-индекс. Поддерживаются начала лексем, выпадающие подсказки, debounce 300 мс, кнопка «Найти» и Enter. Минимальная длина запроса — 3 символа, выдача — до 5 вопросов.
 
-## Настройка окружения
+## Запуск
 
-Перед любым способом запуска скопировать `.env.example` в `.env` в корне репозитория:
+Нужен запущенный Docker. Команды выполняются из корня проекта.
 
-```bash
-cp .env.example .env
-```
+1. Создайте файл настроек:
 
-В Windows PowerShell: `Copy-Item .env.example .env`.
+   ```bash
+   cp .env.example .env.docker
+   ```
 
-В `.env` заменить заглушку `SECRET_KEY` на собственную случайную строку и оставить `DEBUG=True` для учебного запуска. Ключ можно сгенерировать командой:
+2. В `.env.docker` замените `SECRET_KEY`, `POSTGRES_PASSWORD` и четыре заглушки ключей и пароля `CENTRIFUGO_*` отдельными случайными значениями. Адреса сервисов и номера Redis DB в примере уже настроены для Docker.
 
-```bash
-python3 -c "import secrets; print(secrets.token_hex(32))"
-```
+3. Соберите и запустите сервисы, примените миграции, включая поисковый индекс:
 
-В Windows вместо `python3` использовать `py -3.14`. Файл `.env` не добавлять в Git.
+   ```bash
+   docker compose up -d --build
+   docker compose exec web python manage.py migrate
+   docker compose exec web python manage.py check
+   ```
 
-## Локальный запуск
+Сервисы: PostgreSQL, Django, nginx, Redis, Celery worker, Celery Beat, Centrifugo и Maildev. Статика собирается автоматически при запуске Django.
 
-Нужен Python 3.14. Команды выполнять из корня репозитория.
+- Сайт: http://localhost:8000/
+- Письма Maildev: http://localhost:1080/
+- WebSocket Centrifugo: ws://localhost:8001/connection/websocket
 
-Создать и активировать виртуальное окружение (Linux / macOS / WSL):
+Для проверки создайте аккаунт на сайте и укажите email. Откройте вопрос в двух окнах: новый ответ должен появиться во втором без перезагрузки, а письмо — в Maildev. Поиск можно проверить по слову из заголовка или текста и по началу слова, например `ema` для `email`.
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
-
-Для Windows PowerShell:
-
-```powershell
-py -3.14 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
-
-Установить зависимости и запустить проект:
+Повторный запуск и остановка:
 
 ```bash
-python -m pip install -r requirements.txt
-cd web-edu
-python manage.py runserver
+docker compose up -d
+docker compose down
 ```
 
-## Запуск через Docker Compose
+База данных и загруженные файлы сохраняются в Docker volumes.
 
-Нужны установленный и запущенный Docker и Docker Compose. Из корня репозитория:
+Статус и логи:
 
 ```bash
-docker compose up --build
+docker compose ps
+docker compose logs --tail=100 web celery celerybeat centrifugo maildev
 ```
 
-Остановить контейнеры: Ctrl+C, затем `docker compose down`.
+После изменения CSS или JavaScript обновите статику и перезагрузите страницу через Ctrl+F5:
 
-## Проверка
-
-После запуска открыть [http://localhost:8000/](http://localhost:8000/).
-
-Доступны страницы: `/`, `/hot/`, `/tag/CSS/`, `/question/1/`, `/ask/`, `/login/`, `/signup/`, `/profile/`.
-
-Для проверки пагинации: `/?page=2` и `/question/1/?page=2`.
+```bash
+docker compose exec web python manage.py collectstatic --noinput
+```

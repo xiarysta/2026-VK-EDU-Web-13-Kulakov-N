@@ -1,0 +1,11 @@
+<div id="answers-list" aria-live="polite">
+  {% for answer in answers %}
+    {% include "questions/includes/answer_card.html" with answer=answer %}
+  {% empty %}
+    <p id="answers-empty">Ответов пока нет.</p>
+  {% endfor %}
+</div>
+
+<div id="answers-pagination">
+  {% include "questions/includes/pagination.html" with page_obj=page_obj %}
+</div>
