@@ -1,64 +1,43 @@
-# Why&What
+# ДЗ6. Настройка веб-серверов
 
-**Кулаков Никита Сергеевич, Web-13**  
-Учебный сайт вопросов и ответов на Django и PostgreSQL.
-
-[VK education](https://education.vk.company/profile/nik.kulakov/) · [Условия ДЗ5](https://github.com/Highoc/web-tasks/blob/master/homeworks/markdown/task-5.md)
-
-## Что сделано
-
-- **Redis + Celery + Beat:** Redis используется для кэша Django, очереди задач и расписания RedBeat. Для них выделены разные Redis DB.
-- **Кэширование:** популярные теги за 3 месяца и рейтинг участников по вопросам и ответам за неделю пересчитываются каждые 5 минут. Кэш хранится 10 минут; при его отсутствии данные берутся из БД и сохраняются в Redis.
-- **Centrifugo:** новые ответы доставляются через WebSocket. На первой странице обновляются список и пагинация, на остальных показывается уведомление. Публикация выполняется задачей Celery.
-- **Email:** при новом ответе отдельная задача Celery отправляет письмо автору вопроса. Для локальной почты используется Maildev.
-- **Поиск:** PostgreSQL ищет по заголовку и тексту через SearchVector и GIN-индекс. Поддерживаются начала лексем, выпадающие подсказки, debounce 300 мс, кнопка «Найти» и Enter. Минимальная длина запроса — 3 символа, выдача — до 5 вопросов.
+**Кулаков Никита Сергеевич, Web-13** · [Условия задания](https://github.com/Highoc/web-tasks/blob/master/homeworks/markdown/task-6.md)
 
 ## Запуск
 
-Нужен запущенный Docker. Команды выполняются из корня проекта.
+Из корня проекта скопируйте `.env.example` в `.env.docker`, если его ещё нет. Замените заглушки секретов в `.env.docker`, затем запустите:
 
-1. Создайте файл настроек:
-
-   ```bash
-   cp .env.example .env.docker
-   ```
-
-2. В `.env.docker` замените `SECRET_KEY`, `POSTGRES_PASSWORD` и четыре заглушки ключей и пароля `CENTRIFUGO_*` отдельными случайными значениями. Адреса сервисов и номера Redis DB в примере уже настроены для Docker.
-
-3. Соберите и запустите сервисы, примените миграции, включая поисковый индекс:
-
-   ```bash
-   docker compose up -d --build
-   docker compose exec web python manage.py migrate
-   docker compose exec web python manage.py check
-   ```
-
-Сервисы: PostgreSQL, Django, nginx, Redis, Celery worker, Celery Beat, Centrifugo и Maildev. Статика собирается автоматически при запуске Django.
-
-- Сайт: http://localhost:8000/
-- Письма Maildev: http://localhost:1080/
-- WebSocket Centrifugo: ws://localhost:8001/connection/websocket
-
-Для проверки создайте аккаунт на сайте и укажите email. Откройте вопрос в двух окнах: новый ответ должен появиться во втором без перезагрузки, а письмо — в Maildev. Поиск можно проверить по слову из заголовка или текста и по началу слова, например `ema` для `email`.
-
-Повторный запуск и остановка:
-
-```bash
-docker compose up -d
-docker compose down
+```powershell
+docker compose up -d --build web nginx wsgi-echo
+docker compose exec web python manage.py migrate
 ```
 
-База данных и загруженные файлы сохраняются в Docker volumes.
+Сайт доступен на [localhost:8000](http://localhost:8000/). Если порт занят, задайте другой через `NGINX_PORT` и используйте его в адресах ниже.
 
-Статус и логи:
+## Что сделано и как проверить
 
-```bash
-docker compose ps
-docker compose logs --tail=100 web celery celerybeat centrifugo maildev
+- [Gunicorn](conf/gunicorn.py) запускает Django с двумя воркерами. [nginx](conf/nginx.docker.conf) проксирует запросы к страницам через upstream `web:8000`. Проверка — [форма входа](http://localhost:8000/login/).
+- nginx отдаёт статику и `/uploads/` с браузерным кэшем на сутки. Текстовые файлы сжимаются gzip. Проверка — [sample.html](http://localhost:8000/sample.html).
+- [Отдельное WSGI-приложение](web-edu/app/wsgi_echo.py) без Django возвращает GET-параметры и поля POST-формы на порту 8081.
+- `proxy_cache` хранит успешный ответ `/cache-demo/` одну минуту. Для проверки выберите новое значение `check` и выполните два одинаковых запроса подряд. Первый вернёт `X-Cache-Status: MISS`, второй — `HIT`.
+
+```powershell
+curl.exe -i "http://localhost:8081/?tag=web" -d "name=Nikita&name=Alex"
+curl.exe -i "http://localhost:8000/cache-demo/?check=1"
+curl.exe -i "http://localhost:8000/cache-demo/?check=1"
 ```
 
-После изменения CSS или JavaScript обновите статику и перезагрузите страницу через Ctrl+F5:
+## Нагрузочные замеры
 
-```bash
-docker compose exec web python manage.py collectstatic --noinput
-```
+ApacheBench выполнен в сети Docker Compose. В каждом замере 10 000 запросов, до 20 одновременно, размер ответа 46 байт. Перед последним замером кэш прогрет одним запросом.
+
+| Сценарий | Запросов в секунду |
+| --- | ---: |
+| Статика через nginx | 4 983,94 |
+| Та же статика через Gunicorn | 808,19 |
+| Динамический ответ напрямую через Gunicorn | 759,89 |
+| Динамический ответ через nginx без кэша | 799,71 |
+| Динамический ответ через nginx с кэшем | 5 062,22 |
+
+В этом прогоне nginx отдал тот же файл с пропускной способностью **в 6,17 раза** выше, чем Gunicorn. По сравнению с динамическим ответом через Gunicorn разница составила **6,56 раза**. `proxy_cache` увеличил пропускную способность проксируемого маршрута **в 6,33 раза**.
+
+[Команды и полный вывод ApacheBench](benchmarks/task-6-ab.txt).
