@@ -1,82 +1,43 @@
-# Why&What
+# ДЗ6. Настройка веб-серверов
 
-**Кулаков Никита Сергеевич, Web-13**  
-Учебный сайт вопросов и ответов на Django, ДЗ2.
+**Кулаков Никита Сергеевич, Web-13** · [Условия задания](https://github.com/Highoc/web-tasks/blob/master/homeworks/markdown/task-6.md)
 
-[VK education](https://education.vk.company/profile/nik.kulakov/)
+## Запуск
 
-Страницы работают на данных-заглушках. Авторизация и сохранение форм пока не реализованы.
-
-## Что сделано
-
-- [base.html](web-edu/templates/base.html) — общий каркас страницы.
-- [index.html](web-edu/questions/templates/questions/index.html) — список новых вопросов.
-- [hot.html](web-edu/questions/templates/questions/hot.html) — список лучших вопросов.
-- [tag.html](web-edu/questions/templates/questions/tag.html) — вопросы по тегу.
-- [question_detail.html](web-edu/questions/templates/questions/question_detail.html) — вопрос, ответы и форма ответа.
-- [ask.html](web-edu/questions/templates/questions/ask.html) — форма добавления вопроса.
-- [profile.html](web-edu/users/templates/users/profile.html) — настройки профиля и выбор аватара.
-- [login.html](web-edu/users/templates/users/login.html) — форма входа.
-- [signup.html](web-edu/users/templates/users/signup.html) — форма регистрации с выбором аватара.
-
-## Настройка окружения
-
-Перед любым способом запуска скопировать `.env.example` в `.env` в корне репозитория:
-
-```bash
-cp .env.example .env
-```
-
-В Windows PowerShell: `Copy-Item .env.example .env`.
-
-В `.env` заменить заглушку `SECRET_KEY` на собственную случайную строку и оставить `DEBUG=True` для учебного запуска. Ключ можно сгенерировать командой:
-
-```bash
-python3 -c "import secrets; print(secrets.token_hex(32))"
-```
-
-В Windows вместо `python3` использовать `py -3.14`. Файл `.env` не добавлять в Git.
-
-## Локальный запуск
-
-Нужен Python 3.14. Команды выполнять из корня репозитория.
-
-Создать и активировать виртуальное окружение (Linux / macOS / WSL):
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
-
-Для Windows PowerShell:
+Из корня проекта скопируйте `.env.example` в `.env.docker`, если его ещё нет. Замените заглушки секретов в `.env.docker`, затем запустите:
 
 ```powershell
-py -3.14 -m venv .venv
-.\.venv\Scripts\Activate.ps1
+docker compose up -d --build web nginx wsgi-echo
+docker compose exec web python manage.py migrate
 ```
 
-Установить зависимости и запустить проект:
+Сайт доступен на [localhost:8000](http://localhost:8000/). Если порт занят, задайте другой через `NGINX_PORT` и используйте его в адресах ниже.
 
-```bash
-python -m pip install -r requirements.txt
-cd web-edu
-python manage.py runserver
+## Что сделано и как проверить
+
+- [Gunicorn](conf/gunicorn.py) запускает Django с двумя воркерами. [nginx](conf/nginx.docker.conf) проксирует запросы к страницам через upstream `web:8000`. Проверка — [форма входа](http://localhost:8000/login/).
+- nginx отдаёт статику и `/uploads/` с браузерным кэшем на сутки. Текстовые файлы сжимаются gzip. Проверка — [sample.html](http://localhost:8000/sample.html).
+- [Отдельное WSGI-приложение](web-edu/app/wsgi_echo.py) без Django возвращает GET-параметры и поля POST-формы на порту 8081.
+- `proxy_cache` хранит успешный ответ `/cache-demo/` одну минуту. Для проверки выберите новое значение `check` и выполните два одинаковых запроса подряд. Первый вернёт `X-Cache-Status: MISS`, второй — `HIT`.
+
+```powershell
+curl.exe -i "http://localhost:8081/?tag=web" -d "name=Nikita&name=Alex"
+curl.exe -i "http://localhost:8000/cache-demo/?check=1"
+curl.exe -i "http://localhost:8000/cache-demo/?check=1"
 ```
 
-## Запуск через Docker Compose
+## Нагрузочные замеры
 
-Нужны установленный и запущенный Docker и Docker Compose. Из корня репозитория:
+ApacheBench выполнен в сети Docker Compose. В каждом замере 10 000 запросов, до 20 одновременно, размер ответа 46 байт. Перед последним замером кэш прогрет одним запросом.
 
-```bash
-docker compose up --build
-```
+| Сценарий | Запросов в секунду |
+| --- | ---: |
+| Статика через nginx | 4 983,94 |
+| Та же статика через Gunicorn | 808,19 |
+| Динамический ответ напрямую через Gunicorn | 759,89 |
+| Динамический ответ через nginx без кэша | 799,71 |
+| Динамический ответ через nginx с кэшем | 5 062,22 |
 
-Остановить контейнеры: Ctrl+C, затем `docker compose down`.
+В этом прогоне nginx отдал тот же файл с пропускной способностью **в 6,17 раза** выше, чем Gunicorn. По сравнению с динамическим ответом через Gunicorn разница составила **6,56 раза**. `proxy_cache` увеличил пропускную способность проксируемого маршрута **в 6,33 раза**.
 
-## Проверка
-
-После запуска открыть [http://localhost:8000/](http://localhost:8000/).
-
-Доступны страницы: `/`, `/hot/`, `/tag/CSS/`, `/question/1/`, `/ask/`, `/login/`, `/signup/`, `/profile/`.
-
-Для проверки пагинации: `/?page=2` и `/question/1/?page=2`.
+[Команды и полный вывод ApacheBench](benchmarks/task-6-ab.txt).

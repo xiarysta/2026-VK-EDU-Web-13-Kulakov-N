@@ -1,13 +1,103 @@
 services:
+  db:
+    image: postgres:17
+    env_file:
+      - .env.docker
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   web:
     build: .
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
     env_file:
-      - .env
-    ports:
-      - "8000:8000"
+      - .env.docker
     volumes:
       - ./web-edu:/app
-      - media:/app/media
+      - static:/app/static
+      - media:/app/uploads
+
+  wsgi-echo:
+    build: .
+    command: ["gunicorn", "--bind", "0.0.0.0:8081", "wsgi_echo:application"]
+    ports:
+      - "127.0.0.1:8081:8081"
+    volumes:
+      - type: bind
+        source: ./web-edu/app/wsgi_echo.py
+        target: /app/wsgi_echo.py
+        read_only: true
+        bind:
+          create_host_path: false
+
+  nginx:
+    image: nginx:stable-alpine
+    depends_on:
+      - web
+    ports:
+      - "${NGINX_PORT:-8000}:80"
+    volumes:
+      - ./conf/nginx.docker.conf:/etc/nginx/conf.d/default.conf:ro
+      - static:/app/static:ro
+      - media:/app/uploads:ro
+
+  redis:
+    image: redis:7-alpine
+
+  celery:
+    build: .
+    command: celery -A app.celery:app worker --loglevel=info
+    env_file:
+      - .env.docker
+    volumes:
+      - ./web-edu:/app
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  celerybeat:
+    build: .
+    command: celery -A app.celery:app beat --loglevel=info
+    env_file:
+      - .env.docker
+    volumes:
+      - ./web-edu:/app
+    depends_on:
+      redis:
+        condition: service_started
+  maildev:
+    image: maildev/maildev
+    ports:
+      - "127.0.0.1:1080:1080"
+
+  centrifugo:
+    container_name: centrifugo
+    image: centrifugo/centrifugo:v6
+    env_file:
+      - .env.docker
+    volumes:
+      - ./centrifugo/config.json:/centrifugo/config.json
+    command: centrifugo -c config.json
+    ports:
+      - 8001:8000
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
 
 volumes:
+  static:
   media:
+  postgres_data:

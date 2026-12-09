@@ -1,6 +1,7 @@
 # Editors and operating systems
 .idea/
 .vscode/
+.editorconfig
 .DS_Store
 Thumbs.db
 
@@ -39,6 +40,7 @@ ENV/
 local_settings.py
 media/
 /web-edu/static/
+/web-edu/uploads/
 
 # Frontend dependencies and build output
 node_modules/
